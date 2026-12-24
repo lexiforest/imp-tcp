@@ -267,7 +267,18 @@ pub fn open(
     validate(name, source, host)?;
     let host = host.unwrap_or(HOST);
     let wide: Vec<_> = name.encode_utf16().chain([0]).collect();
-    check_available(&wide, host, source)?;
+    // Windows can still report a just-closed Wintun interface during a
+    // service restart. Wait up to 2.5 s for IP Helper to retire its name,
+    // addresses and routes. Never take over an existing interface.
+    for attempt in 0..=50 {
+        match check_available(&wide, host, source) {
+            Ok(()) => break,
+            Err(e) if e.kind() == io::ErrorKind::AddrInUse && attempt < 50 => {
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            Err(e) => return Err(e),
+        }
+    }
     let api = Api::load()?;
     let adapter = unsafe { (api.create)(wide.as_ptr(), windows_sys::w!("imp-tcp"), null()) };
     if adapter.is_null() {
