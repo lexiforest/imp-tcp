@@ -101,7 +101,7 @@ struct ImpHandshakeOptions imp_default_handshake_options(void);
 struct ImpProfile imp_default_profile(void);
 
 /**
- * Open a Linux TUN or create a macOS utun with host endpoint 192.0.2.1.
+ * Open a Linux TUN or create a macOS utun or Windows Wintun with host endpoint 192.0.2.1.
  * tun is a NUL-terminated name. On macOS "utun" selects a free unit.
  * IPv4 addresses are integers in host byte order (e.g. 0x0a000002).
  */
@@ -158,11 +158,21 @@ int imp_connect_macos(const struct ImpStack *stack,
  */
 int imp_local_port(const struct ImpStream *stream);
 
+#if defined(_WIN32)
+/**
+ * Borrowed Winsock SOCKET. Wait for readability, drain, and retry pending I/O.
+ * Returns INVALID_SOCKET for a null stream. Never close the socket.
+ */
+size_t imp_notify_socket(const struct ImpStream *stream);
+#endif
+
+#if !defined(_WIN32)
 /**
  * Borrowed notification FD. Monitor POLLIN only. After -EAGAIN, wait,
  * call imp_drain, then retry all pending operations. Never close this FD.
  */
 int imp_notify_fd(const struct ImpStream *stream);
+#endif
 
 int imp_drain(const struct ImpStream *stream);
 

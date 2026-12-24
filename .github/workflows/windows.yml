@@ -1,0 +1,43 @@
+name: Windows
+on:
+  push:
+    branches: [main, test/windows-wintun]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  windows:
+    name: Wintun on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Identify platform and TCP settings
+        shell: pwsh
+        run: |
+          Get-CimInstance Win32_OperatingSystem | Format-List Caption,Version,BuildNumber
+          netsh interface tcp show global
+          rustc -Vv
+      - name: Prepare signed Wintun
+        shell: pwsh
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP 'wintun.zip'
+          Invoke-WebRequest https://www.wintun.net/builds/wintun-0.14.1.zip -OutFile $zip
+          if ((Get-FileHash $zip).Hash -ne '07c256185d6ee3652e09fa55c0b673e2624b565e02c4b9091c79ca7d2f24ef51') { throw "Unexpected Wintun archive" }
+          Expand-Archive $zip -DestinationPath $env:RUNNER_TEMP
+          foreach ($dir in @('target/debug/deps','target/debug/examples','target/debug')) {
+            New-Item -Force -ItemType Directory $dir | Out-Null
+            Copy-Item "$env:RUNNER_TEMP/wintun/bin/amd64/wintun.dll" $dir -Force
+          }
+      - name: Measure local native TCP SYNs
+        run: cargo test --locked -p imp-tcp --lib --no-default-features -- --ignored --exact device::windows::tests::native_syn --nocapture
+      - name: Build library, server and example
+        run: cargo build --locked -p imp-tcp -p imp-proxy --lib --bins --examples
+      - name: Test Windows targets
+        run: cargo test --locked -p imp-tcp -p imp-proxy --all-targets

@@ -4,20 +4,26 @@ use crate::{Congestion, IpId, OptionPadding, Options, Stack, Stream};
 use std::ffi::{CStr, c_char, c_int};
 use std::io;
 use std::net::Ipv4Addr;
+#[cfg(windows)]
+use std::net::UdpSocket as Notification;
 use std::num::NonZeroU16;
+#[cfg(not(windows))]
 use std::os::fd::AsRawFd;
-use std::os::unix::net::UnixDatagram;
+#[cfg(not(windows))]
+use std::os::unix::net::UnixDatagram as Notification;
+#[cfg(windows)]
+use std::os::windows::io::AsRawSocket;
 use std::sync::Arc;
 use std::task::{Context, Poll, Wake, Waker};
 
 pub struct ImpStack(Stack);
 pub struct ImpStream {
     inner: Stream,
-    notify: UnixDatagram,
+    notify: Notification,
     waker: Waker,
 }
 
-struct Signal(UnixDatagram);
+struct Signal(Notification);
 impl Wake for Signal {
     fn wake(self: Arc<Self>) {
         self.wake_by_ref();
@@ -203,7 +209,18 @@ impl TryFrom<ImpProfile> for Options {
 }
 
 fn errno(e: io::Error) -> c_int {
-    -e.raw_os_error().unwrap_or(match e.kind() {
+    #[cfg(unix)]
+    if let Some(code) = e.raw_os_error() {
+        return -code;
+    }
+    // C callers expect errno, not Win32 error or WSA codes.
+    -(match e.kind() {
+        io::ErrorKind::TimedOut => libc::ETIMEDOUT,
+        io::ErrorKind::ConnectionRefused => libc::ECONNREFUSED,
+        io::ErrorKind::AddrInUse => libc::EADDRINUSE,
+        io::ErrorKind::AddrNotAvailable => libc::EADDRNOTAVAIL,
+        io::ErrorKind::PermissionDenied => libc::EACCES,
+        io::ErrorKind::NotFound => libc::ENOENT,
         io::ErrorKind::InvalidInput => libc::EINVAL,
         io::ErrorKind::Unsupported => libc::ENOTSUP,
         io::ErrorKind::BrokenPipe => libc::EPIPE,
@@ -236,7 +253,7 @@ unsafe fn output<T>(out: *mut *mut T, make: impl FnOnce() -> io::Result<T>) -> c
     }
 }
 
-/// Open a Linux TUN or create a macOS utun with host endpoint 192.0.2.1.
+/// Open a Linux TUN or create a macOS utun or Windows Wintun with host endpoint 192.0.2.1.
 /// tun is a NUL-terminated name. On macOS "utun" selects a free unit.
 /// IPv4 addresses are integers in host byte order (e.g. 0x0a000002).
 #[unsafe(no_mangle)]
@@ -343,7 +360,18 @@ unsafe fn connect_options(
     };
     let make = || {
         let options = options?;
-        let (notify, tx) = UnixDatagram::pair()?;
+        #[cfg(unix)]
+        let (notify, tx) = Notification::pair()?;
+        #[cfg(windows)]
+        let (notify, tx) = {
+            // Connected loopback sockets give curl a pollable SOCKET without
+            // truncating a HANDLE or exposing a public listener.
+            let rx = Notification::bind((Ipv4Addr::LOCALHOST, 0))?;
+            let tx = Notification::bind((Ipv4Addr::LOCALHOST, 0))?;
+            rx.connect(tx.local_addr()?)?;
+            tx.connect(rx.local_addr()?)?;
+            (rx, tx)
+        };
         notify.set_nonblocking(true)?;
         tx.set_nonblocking(true)?;
         let inner = stack.0.start_connect(
@@ -365,8 +393,17 @@ pub unsafe extern "C" fn imp_local_port(stream: *const ImpStream) -> c_int {
     unsafe { stream.as_ref() }.map_or(-libc::EINVAL, |s| s.inner.local_addr().port().into())
 }
 
+/// Borrowed Winsock SOCKET. Wait for readability, drain, and retry pending I/O.
+/// Returns INVALID_SOCKET for a null stream. Never close the socket.
+#[cfg(windows)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn imp_notify_socket(stream: *const ImpStream) -> usize {
+    unsafe { stream.as_ref() }.map_or(usize::MAX, |s| s.notify.as_raw_socket() as usize)
+}
+
 /// Borrowed notification FD. Monitor POLLIN only. After -EAGAIN, wait,
 /// call imp_drain, then retry all pending operations. Never close this FD.
+#[cfg(not(windows))]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn imp_notify_fd(stream: *const ImpStream) -> c_int {
     unsafe { stream.as_ref() }.map_or(-libc::EINVAL, |s| s.notify.as_raw_fd())

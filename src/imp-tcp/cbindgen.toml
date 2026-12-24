@@ -8,3 +8,6 @@ header = """
  * Supply valid buffers, writable output pointers and live opaque handles.
  * Serialize operations on a stream. Close each owned handle exactly once. */
 """
+
+[defines]
+"windows" = "_WIN32"

@@ -20,6 +20,7 @@ tokio = ["dep:tokio"]
 
 [dependencies]
 libc = "0.2"
+getrandom = "0.4"
 smoltcp = { package = "imp-smoltcp", path = "../../vendor/smoltcp", version = "=0.0.1", default-features = false, features = [
     "std", "medium-ip", "proto-ipv4", "socket-tcp", "socket-tcp-cubic", "socket-tcp-reno",
 ] }
@@ -38,3 +39,10 @@ webpki-roots = "1"
 [[example]]
 name = "http_client"
 required-features = ["tokio"]
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation", "Win32_Networking_WinSock", "Win32_NetworkManagement_IpHelper",
+    "Win32_NetworkManagement_Ndis", "Win32_Security", "Win32_System_LibraryLoader",
+    "Win32_System_Threading",
+] }

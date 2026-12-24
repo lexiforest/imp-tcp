@@ -2,20 +2,30 @@
 //! smoltcp's TxToken cannot report EAGAIN after a packet has been produced.
 use smoltcp::phy::{self, Device, DeviceCapabilities, Medium};
 use smoltcp::time::Instant;
+#[cfg(unix)]
 use std::fs::File;
+#[cfg(windows)]
+mod windows;
 use std::io::{self, Read, Write};
 use std::net::Ipv4Addr;
+#[cfg(windows)]
+use windows::Session as File;
+#[cfg(windows)]
+pub use windows::open;
 
 #[cfg(target_os = "macos")]
 mod macos;
 
 pub fn validate(name: &str, source: Ipv4Addr, host: Option<Ipv4Addr>) -> io::Result<()> {
+    #[cfg(windows)]
+    windows::validate(name, source, host)?;
+    #[cfg(unix)]
     if name.is_empty() || name.len() >= libc::IFNAMSIZ || name.contains(['\0', '%', '/']) {
         return Err(io::ErrorKind::InvalidInput.into());
     }
     #[cfg(target_os = "macos")]
     macos::validate(name, source, host)?;
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(all(unix, not(target_os = "macos")))]
     {
         let _ = source;
         if host.is_some() {
@@ -54,7 +64,7 @@ pub fn open(name: &str, _: Ipv4Addr, _: Option<Ipv4Addr>, mtu: u16) -> io::Resul
     Ok((Link::new(tun, mtu.into(), &[]), name.to_owned()))
 }
 
-#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
 pub fn open(_: &str, _: Ipv4Addr, _: Option<Ipv4Addr>, _: u16) -> io::Result<(Link, String)> {
     Err(io::Error::new(
         io::ErrorKind::Unsupported,

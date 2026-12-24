@@ -703,6 +703,7 @@ dependencies = [
 name = "imp-tcp"
 version = "0.0.1"
 dependencies = [
+ "getrandom 0.4.3",
  "http",
  "http-body-util",
  "hyper",
@@ -713,6 +714,7 @@ dependencies = [
  "tokio",
  "tokio-rustls",
  "webpki-roots",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

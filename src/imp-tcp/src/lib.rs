@@ -388,8 +388,8 @@ impl Stream {
         let port = self.local.port();
         let result = self.stack.0.with(|e| {
             let flow = e.flows.get_mut(&port).ok_or(io::ErrorKind::NotConnected)?;
-            if let Some(errno) = flow.error {
-                return Err(io::Error::from_raw_os_error(errno));
+            if let Some(kind) = flow.error {
+                return Err(kind.into());
             }
             let socket = e.sockets.get_mut::<tcp::Socket>(flow.handle);
             let result = if flow.connecting.is_some() {
@@ -419,8 +419,8 @@ impl Stream {
                 return Err(io::ErrorKind::NotConnected.into());
             }
             let socket = e.sockets.get_mut::<tcp::Socket>(flow.handle);
-            if let Some(errno) = flow.error {
-                return Err(io::Error::from_raw_os_error(errno));
+            if let Some(kind) = flow.error {
+                return Err(kind.into());
             }
             socket.close();
             Ok(())
@@ -437,7 +437,7 @@ impl Drop for Stream {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
     use smoltcp::phy::ChecksumCapabilities;
