@@ -1,6 +1,6 @@
 # imp-tcp
 
-An outbound IPv4 TCP client library for Linux TUN and macOS utun.
+An outbound IPv4 TCP client library for Linux TUN, macOS utun and Windows Wintun.
 Each connection has its own TCP settings. Streams share a worker and
 packet interface. The default `tokio` feature provides asynchronous I/O.
 Enable `serde` to deserialize connection options.

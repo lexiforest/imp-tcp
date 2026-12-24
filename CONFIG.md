@@ -43,12 +43,56 @@ printed test binary with `sudo` and arguments
 `--ignored --exact native_syn::local_syn --nocapture`. The test needs
 unused local endpoint pairs 192.0.2.5–192.0.2.6 and 192.0.2.9–192.0.2.10.
 
+## Measured Windows Server presets
+
+The [Windows workflow](.github/workflows/windows.yml) opens a temporary
+Wintun adapter on each x64 runner. Native Winsock initiates three IPv4
+connections per MTU to an unresponsive virtual peer on ports 443, 80 and
+443. The first attempt waits 3.8 seconds to include two retries. No
+Internet endpoint or detection service is involved. Both runners reported
+ECN enabled and an initial RTO of 1000 ms.
+
+| Native capture | Rust preset | HTTP client profile | Window at MTU 1500 | Window at MTU 1280 |
+| --- | --- | --- | ---: | ---: |
+| [Server 2022 build 20348](tests/windows/server-2022.txt) | `Options::windows_2022()` | `windows-2022` | 64240 | 64480 |
+| [Server 2025 build 26100](tests/windows/server-2025.txt) | `Options::windows_2025()` | `windows-2025` | 65535 | 65535 |
+
+The Server 2022 preset rounds down to a whole number of MSS units. This
+fits both observations, with 44 × 1460 and 52 × 1240 bytes. Other MTUs
+are an extrapolation. The [Windows proxy example](proxy.windows.example.json)
+uses the 2025 settings for `default` and includes a `windows-2022` profile.
+
+| Field | Both builds at the Wintun boundary |
+| --- | --- |
+| IPv4 | 52 bytes total, TTL 128, DSCP 0, DF set, sequential IDs within each capture |
+| TCP options | MSS, NOP, scale 8, NOP, NOP, SACK permitted. Timestamps absent |
+| MSS | 1460 at MTU 1500 and 1240 at MTU 1280 |
+| Initial SYN and first retry | TCP SYN + ECE + CWR (0xc2), IP ECT(0) |
+| Second retry | Plain SYN (0x02), IP ECN 0 |
+
+The [packet test](src/imp-tcp/src/windows_syn.rs) checks both presets
+and their retries with a simulated clock. CI applies the same assertions
+to live native packets. The captures include variable ID values for
+reference. Each stack generates its own IDs, checksums and sequence numbers.
+These measurements cover the outgoing IPv4 handshake on the specified
+Server images. Windows desktop editions, other TCP policies, established
+connections and packets after forwarding can differ.
+
+To measure a different Windows installation, build
+`cargo test --locked -p imp-tcp --no-default-features --lib --no-run`.
+Place the [Wintun DLL](README.md#native-windows) beside the printed test
+executable. Run it as Administrator with arguments
+`--ignored --exact device::windows::tests::native_syn --nocapture`.
+Leave `IMP_EXPECT_SERVER` unset to log observations without checking a
+specific build. Use the same unused address pairs as the macOS test.
+
 ## IPv4
 
 | Setting | Field | Default | Status | Effort | Values and behavior |
 | --- | --- | --- | --- | --- | --- |
 | Initial TTL | `hop_limit` | 64 | Implemented | — | 1–255, before host forwarding |
 | DSCP | `dscp` | 0 | Implemented | Low | 0–63, the six-bit code point |
+| SYN ECT(0) | `syn_ect` | false | Implemented | — | Mark active SYNs while offering ECN. Requires `ecn` |
 | ECN marking | `ecn` | false | Implemented | High | ECT(0) on new data after negotiation |
 | Don't Fragment | `dont_fragment` | true | Implemented | Medium | Set false to allow downstream fragmentation |
 | IP ID generation | `ip_id` | `zero` | Implemented | Medium | `zero` or `sequential` |
@@ -67,21 +111,23 @@ path MTU discovery. See [RFC 6864](https://www.rfc-editor.org/rfc/rfc6864.html).
 | Advertised MSS cap | `mss_cap` | null | Implemented | — | 48–65535 bytes, limited by MTU minus fixed IP and TCP headers |
 | Initial receive window cap | `initial_window_cap` | null | Implemented | — | 1–65535 bytes, limited by available receive space on SYN |
 | SACK permitted | `sack` | true | Implemented | — | Allow selective acknowledgment negotiation |
+| Initial window rounding | `whole_mss_window` | false | Implemented | — | Round down after the cap when at least one advertised MSS fits |
 | Window scaling | `window_scaling` | true | Implemented | — | Offer window scaling |
 | Window scale factor | `window_scale` | null | Implemented | Medium | 0–14, null derives the local shift from receive capacity |
 | Timestamps | `timestamps` | true | Implemented | — | Offer timestamps |
 | Timestamp clock | `timestamp_tick_ms` | 1 | Implemented | Medium | Monotonic ticks of 1, 4, 10, 100 or 1000 ms |
 | Timestamp offset | `randomize_timestamp` | false | Implemented | — | Add a per-connection random offset when timestamps are enabled |
 | TCP option ordering | `option_order` | `[2,3,4,8]` | Implemented | Medium | SYN option kind numbers, each exactly once |
-| TCP option padding | `option_padding` | `zero` | Implemented | Medium | `zero`, `nop` or `aligned` |
-| ECN negotiation | `ecn` | false | Implemented | High | Classic ECN on the first SYN, plain SYN on retry |
+| TCP option padding | `option_padding` | `zero` | Implemented | Medium | `zero`, `nop`, `aligned` or `aligned_sack` |
+| ECN negotiation | `ecn` | false | Implemented | High | Offer classic ECN on the initial SYN |
+| ECN retries | `ecn_syn_retries` | 0 | Implemented | — | Keep offering ECN for 0–255 SYN retransmissions. Nonzero requires `ecn` |
 
 The `ecn` switch controls both layers. With
 [classic ECN](https://www.rfc-editor.org/rfc/rfc3168.html#section-6.1),
 the peer accepts by returning ECE without CWR on its SYN-ACK.
 The stack echoes CE marks with ECE until CWR arrives. When a peer
 signals congestion, Reno or CUBIC reduces the window once per flight
-and sends CWR on the next new data. Pure ACKs and retransmissions
+and sends CWR on the next new data. Pure ACKs and data retransmissions
 remain unmarked.
 
 The order lists MSS (2), window scale (3), SACK permitted (4) and
@@ -89,7 +135,8 @@ timestamp (8). Disabled options are skipped. The stack adds 0–3 trailing
 bytes to align the TCP header to four bytes. Zero padding uses end-of-list
 followed by zeros. NOP padding uses one-byte no-op options. The `aligned` mode
 inserts one NOP before window scale and two before timestamps, skipping
-prefixes for omitted options and zero-filling the tail. Established
+prefixes for omitted options and zero-filling the tail. The `aligned_sack` mode also
+inserts two NOPs before SACK permitted. Established
 packets retain the stack's normal option order and use the chosen padding.
 See [RFC 9293](https://www.rfc-editor.org/rfc/rfc9293.html).
 
@@ -154,6 +201,7 @@ An RTT sample replaces the initial timer with an adaptive estimate under
 | [C ABI](src/imp-tcp/include/imp_tcp.h) | Implemented |
 | Linux TUN | Implemented |
 | [Native macOS utun](README.md#native-macos) | Implemented |
+| [Windows Wintun](README.md#native-windows) | Implemented, x64 MSVC on Server 2022 and 2025 |
 | SOCKS5 CONNECT and JSON profiles | Implemented |
 | Direct curl-impersonate integration | Pending |
 
@@ -163,7 +211,8 @@ the defaults above. Optional fields also accept `null`. Unknown fields
 and invalid combinations fail configuration validation before opening
 the TUN. Run `IMP_PASSWORD=test cargo run --locked -- -c proxy.example.json --check`
 to validate the Linux example. Use [proxy.macos.example.json](proxy.macos.example.json)
-on macOS. The optional top-level `tun_host` sets the macOS endpoint,
+on macOS and [proxy.windows.example.json](proxy.windows.example.json) on Windows.
+The optional top-level `tun_host` sets the macOS or Windows endpoint,
 and `source` sets the stack endpoint. Both addresses must be distinct
 and unused. Linux expects a separately configured TUN and omits `tun_host`.
 
@@ -173,11 +222,13 @@ validates each profile before opening a connection.
 
 C callers initialize `ImpProfile` with `imp_default_profile()` and pass
 it to `imp_connect_profile`. Existing fields remain in `profile.options`
-and `profile.handshake`. Use `imp_connect_macos` for the measured preset.
-The existing by-value `ImpProfile` keeps its layout and leaves `ecn` and
-`randomize_timestamp` disabled.
+and `profile.handshake`. Use `imp_connect_macos`,
+`imp_connect_windows_2022` or `imp_connect_windows_2025` for a measured preset.
+The existing by-value `ImpProfile` keeps its layout and leaves ECN settings,
+`whole_mss_window` and `randomize_timestamp` disabled.
 Flags are 0 or 1. IP ID and padding use 0 for zero and 1 for sequential
-or NOP respectively. Padding also accepts 2 for aligned. Use 0 for automatic caps and initial congestion
+or NOP respectively. Padding also accepts 2 for aligned and 3 for aligned_sack.
+Use 0 for automatic caps and initial congestion
 window, `UINT8_MAX` for automatic window shift, and `UINT16_MAX` for
 unlimited retries. The original `imp_connect` and
 `imp_connect_with_handshake` use defaults for all new fields.

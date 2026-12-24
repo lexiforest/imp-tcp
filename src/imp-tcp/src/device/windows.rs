@@ -206,7 +206,16 @@ fn check(status: u32) -> io::Result<()> {
     }
 }
 
-fn check_addresses(host: Ipv4Addr, source: Ipv4Addr) -> io::Result<()> {
+fn check_available(name: &[u16], host: Ipv4Addr, source: Ipv4Addr) -> io::Result<()> {
+    // Avoid Wintun renaming a conflicting adapter, and leave unrelated /32
+    // routes intact. A peer must belong to just one stack.
+    let mut luid = NET_LUID_LH::default();
+    if unsafe { ConvertInterfaceAliasToLuid(name.as_ptr(), &mut luid) } == 0 {
+        return Err(io::Error::new(
+            io::ErrorKind::AddrInUse,
+            "adapter name in use",
+        ));
+    }
     let mut table = null_mut();
     // IP Helper owns a variable-length table, valid until FreeMibTable.
     unsafe {
@@ -224,6 +233,27 @@ fn check_addresses(host: Ipv4Addr, source: Ipv4Addr) -> io::Result<()> {
         if used {
             return Err(io::ErrorKind::AddrInUse.into());
         }
+
+        let mut routes = null_mut();
+        check(GetIpForwardTable2(AF_INET, &mut routes))?;
+        let rows = std::slice::from_raw_parts(
+            std::ptr::addr_of!((*routes).Table).cast::<MIB_IPFORWARD_ROW2>(),
+            (*routes).NumEntries as usize,
+        );
+        let conflict = rows.iter().any(|row| {
+            let prefix = &row.DestinationPrefix;
+            prefix.PrefixLength == 32
+                && [host, source].contains(&Ipv4Addr::from(
+                    prefix.Prefix.Ipv4.sin_addr.S_un.S_addr.to_ne_bytes(),
+                ))
+        });
+        FreeMibTable(routes.cast());
+        if conflict {
+            return Err(io::Error::new(
+                io::ErrorKind::AddrInUse,
+                "endpoint already has a host route",
+            ));
+        }
     }
     Ok(())
 }
@@ -236,9 +266,9 @@ pub fn open(
 ) -> io::Result<(Link, String)> {
     validate(name, source, host)?;
     let host = host.unwrap_or(HOST);
-    check_addresses(host, source)?;
-    let api = Api::load()?;
     let wide: Vec<_> = name.encode_utf16().chain([0]).collect();
+    check_available(&wide, host, source)?;
+    let api = Api::load()?;
     let adapter = unsafe { (api.create)(wide.as_ptr(), windows_sys::w!("imp-tcp"), null()) };
     if adapter.is_null() {
         return Err(io::Error::last_os_error());
@@ -293,8 +323,26 @@ mod tests {
     use std::time::{Duration, Instant};
 
     #[test]
+    fn validate_endpoints() {
+        let peer = Ipv4Addr::new(192, 0, 2, 2);
+        assert!(validate("imp0", peer, None).is_ok());
+        for name in ["", "a\0b", "a/b", &"a".repeat(128)] {
+            assert!(validate(name, peer, None).is_err());
+        }
+        for host in [
+            peer,
+            Ipv4Addr::LOCALHOST,
+            Ipv4Addr::UNSPECIFIED,
+            Ipv4Addr::BROADCAST,
+        ] {
+            assert!(validate("imp0", peer, Some(host)).is_err());
+        }
+    }
+
+    #[test]
     #[ignore = "uses an elevated, temporary Wintun adapter"]
     fn native_syn() {
+        let expected = std::env::var("IMP_EXPECT_SERVER").ok();
         for (mtu, last) in [(1500, 6), (1280, 10)] {
             let host = Ipv4Addr::new(192, 0, 2, last - 1);
             let peer = Ipv4Addr::new(192, 0, 2, last);
@@ -339,7 +387,13 @@ mod tests {
                         tcp.window_len(),
                         tcp.options()
                     );
+                    if let Some(server) = expected.as_deref() {
+                        crate::windows_syn::check(&buf[..n], mtu, count, server);
+                    }
                     count += 1;
+                }
+                if expected.is_some() && wait == 3800 {
+                    assert!(count >= 3, "missing SYN retries");
                 }
                 assert!(count > 0, "missing SYN after {:?}", start.elapsed());
             }

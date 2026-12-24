@@ -178,6 +178,43 @@ async fn main() -> Result<()> {
 mod tests {
     use super::*;
 
+    #[cfg(windows)]
+    #[tokio::test(flavor = "current_thread")]
+    #[ignore = "uses an elevated, temporary Wintun adapter"]
+    async fn wintun_http() -> Result<()> {
+        use tokio::io::{AsyncBufReadExt, BufReader};
+        let source = "192.0.2.2".parse()?;
+        let stack = Stack::open("imp-http", source, 1500, 1)?;
+        let listener = tokio::net::TcpListener::bind("192.0.2.1:0").await?;
+        let SocketAddr::V4(remote) = listener.local_addr()? else {
+            unreachable!()
+        };
+        let mut body = vec![];
+        let client = async {
+            let target = parse_url(&format!("http://{remote}/test"))?;
+            let stream = stack.connect(remote, Options::windows_2025()).await?;
+            get(stream, target.request, &mut body).await
+        };
+        let server = async {
+            let (mut socket, peer) = listener.accept().await?;
+            assert_eq!(peer.ip(), source);
+            let mut lines = BufReader::new(&mut socket).lines();
+            assert_eq!(
+                lines.next_line().await?.as_deref(),
+                Some("GET /test HTTP/1.1")
+            );
+            while lines.next_line().await?.is_some_and(|s| !s.is_empty()) {}
+            socket
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")
+                .await?;
+            socket.shutdown().await?;
+            Result::Ok(())
+        };
+        tokio::try_join!(client, server)?;
+        assert_eq!(body, b"ok");
+        Ok(())
+    }
+
     #[test]
     fn urls_and_request_targets() {
         for (url, tls, port, path, authority) in [

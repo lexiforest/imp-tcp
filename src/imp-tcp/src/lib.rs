@@ -7,6 +7,8 @@ mod native_syn;
 mod reactor;
 #[cfg(feature = "tokio")]
 mod runtime;
+#[cfg(test)]
+mod windows_syn;
 
 use reactor::{Engine, Worker};
 use smoltcp::socket::tcp::{self, State};

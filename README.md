@@ -1,7 +1,7 @@
 # imp-tcp and imp-proxy
 
 `imp-tcp` is a userspace TCP client library built on smoltcp 0.14.0.
-It creates outbound IPv4 connections over Linux TUN or macOS utun. Rust
+It creates outbound IPv4 connections over Linux TUN, macOS utun or Windows Wintun. Rust
 applications import `imptcp`. C applications link `libimptcp` directly.
 
 `imp-proxy` uses the OS TCP stack for the listener, fast-socks5 for negotiation
@@ -23,7 +23,7 @@ include the fork's own targets and tests.
 
 ## Build
 
-Use Rust 1.94 or newer on Linux or macOS. Build from the workspace root.
+Use Rust 1.94 or newer on Linux, macOS or Windows. Build from the workspace root.
 
 ```sh
 cargo build --release --locked -p imp-tcp --no-default-features
@@ -32,8 +32,74 @@ cargo build --release --locked -p imp-proxy
 
 Tokio is enabled by default in `imp-tcp`. The first command opts out for
 the standalone C libraries in `target/release` (`.a` and `.so` on Linux,
-`.a` and `.dylib` on macOS). The proxy
+`.a` and `.dylib` on macOS, `imptcp.lib`, `imptcp.dll` and `imptcp.dll.lib`
+on Windows MSVC). The proxy
 uses the default Tokio adapter and adds JSON profile support.
+
+## Native Windows
+
+Windows x64 uses [Wintun](https://www.wintun.net/) for layer-3 I/O.
+The [Windows workflow](.github/workflows/windows.yml) builds with MSVC on
+Windows Server 2022 and 2025. Install Rust with the x64 MSVC toolchain
+and the Visual Studio C++ build tools. Build as a normal user.
+
+```powershell
+cargo build --locked --release -p imp-proxy
+cargo build --locked --release -p imp-tcp --example http_client
+```
+
+Download [Wintun 0.14.1](https://www.wintun.net/builds/wintun-0.14.1.zip)
+and verify the ZIP against the SHA-256 on the Wintun site. For this release
+the hash is `07c256185d6ee3652e09fa55c0b673e2624b565e02c4b9091c79ca7d2f24ef51`.
+Place `wintun/bin/amd64/wintun.dll` beside each executable that opens a stack.
+For the commands above those directories are `target/release` and
+`target/release/examples`. For a C application use the directory of the host
+EXE. The loader searches only there and System32. The DLL is distributed
+separately. Protect the application directory from untrusted writes.
+
+Run the program as Administrator to create the adapter. For the proxy, set
+`IMP_PASSWORD` in the service environment and use the
+[Windows configuration](proxy.windows.example.json). Validation alone
+needs neither elevation nor a driver.
+
+```powershell
+.\target\release\imp-proxy.exe -c proxy.windows.example.json --check
+.\target\release\imp-proxy.exe -c proxy.windows.example.json
+```
+
+Each stack creates a dedicated adapter, assigns the Windows host address
+and MTU, and installs one on-link /32 route to the userspace address.
+Closing the last stack and stream releases the adapter. Use a unique
+adapter name and two unused unicast addresses per stack. The HTTP example
+uses `IMP_TUN=imp0`, `IMP_TUN_HOST=192.0.2.1`, `IMP_SOURCE=192.0.2.2` and
+`IMP_MTU=1500` by default. Stop the example proxy before reusing these
+values. Keep the source address off Windows interfaces.
+
+### Routing on Windows
+
+The adapter alone provides a local link. A native service bound to the
+Windows endpoint can accept connections from the virtual peer if the
+firewall permits them. CI tests this path with local HTTP, C and SOCKS5
+round trips. The library leaves forwarding, firewall and NAT policy to
+the administrator.
+
+For off-host destinations, use a dedicated subnet and configure IPv4
+[forwarding](https://learn.microsoft.com/en-us/powershell/module/nettcpip/set-netipinterface)
+on the relevant interfaces, including the new adapter. Permit the desired
+traffic through the firewall. Arrange a route back to the stack address or
+source NAT at the gateway. If considering
+[WinNAT](https://learn.microsoft.com/en-us/windows-server/virtualization/hyper-v/setup-nat-network),
+check existing NAT networks first. Windows supports one NAT network per
+host and containers may already depend on it. The CI jobs don't test
+Internet forwarding or alter existing NAT networks.
+
+With routing in place, select a [measured preset](CONFIG.md#measured-windows-server-presets)
+and pass the URL as one argument.
+
+```powershell
+$env:IMP_TCP_PROFILE = 'windows-2022'
+.\target\release\examples\http_client.exe 'https://example.com/'
+```
 
 ## Native macOS
 
@@ -118,8 +184,10 @@ the host endpoint with `Stack::open_with_host`.
 [examples/http_client.rs](src/imp-tcp/examples/http_client.rs) sends a single HTTP/1.1
 GET through `imptcp::Stack`. On macOS it uses the
 [measured macOS handshake](CONFIG.md#measured-macos-preset) automatically.
-On Linux it uses `Options::default()`. Set `IMP_TCP_PROFILE=macos` or
-`IMP_TCP_PROFILE=default` to override this choice on either system.
+On Windows it defaults to the Server 2025 preset regardless of the local
+Windows edition. On Linux it uses `Options::default()`. To override the
+choice on any platform, set `IMP_TCP_PROFILE` to `default`, `macos`,
+`windows-2022` or `windows-2025`.
 For example, `sudo IMP_TCP_PROFILE=default ./target/release/examples/http_client 'https://example.com/'`
 selects the library defaults on macOS.
 
@@ -276,7 +344,8 @@ cmake --install target/imp-tcp-cmake --prefix "$PWD/target/install"
 For a source build use `add_subdirectory(path/to/src/imp-tcp imp-tcp-build)`
 and link `ImpTcp::static` or `ImpTcp::shared`. See the
 [header](src/imp-tcp/include/imp_tcp.h) and [C example](tests/client.c).
-Use `imp_connect_macos` for the measured macOS preset. Use
+For the measured presets use `imp_connect_macos`, `imp_connect_windows_2022`
+or `imp_connect_windows_2025`. Use
 `imp_default_profile()` and `imp_connect_profile` for the
 [customizable C profile](CONFIG.md#interfaces-and-infrastructure).
 The original `imp_connect` uses the default handshake. To customize it,
@@ -284,10 +353,12 @@ initialize `ImpHandshakeOptions` with `imp_default_handshake_options()`,
 set the desired fields and call `imp_connect_with_handshake`. C uses zero
 for automatic caps. Rust uses `None` and JSON uses `null` or omitted fields.
 
-Each stream has a borrowed descriptor for wakeups. After an operation
-returns `-EAGAIN`, poll this descriptor for **POLLIN**, call `imp_drain`,
-and retry every pending operation. The descriptor never carries application
-data. Use `imp_send` and `imp_recv` for bytes. Serialize calls per stream.
+Each stream has a borrowed notification handle. After `-EAGAIN`, wait
+for readability on `imp_notify_fd` with `poll` on Unix or
+[`imp_notify_socket` with `WSAPoll`](tests/windows/roundtrip.c) on Windows.
+Use `POLLRDNORM` on Windows and retain the full `SOCKET` width.
+Call `imp_drain` and retry every pending operation. The notification
+handle never carries application data. Use `imp_send` and `imp_recv` for bytes. Serialize calls per stream.
 Keep the stack alive while draining pending sends. For a graceful close,
 half-close the write side and read the peer's remaining data until EOF.
 

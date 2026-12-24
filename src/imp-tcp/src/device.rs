@@ -68,7 +68,7 @@ pub fn open(name: &str, _: Ipv4Addr, _: Option<Ipv4Addr>, mtu: u16) -> io::Resul
 pub fn open(_: &str, _: Ipv4Addr, _: Option<Ipv4Addr>, _: u16) -> io::Result<(Link, String)> {
     Err(io::Error::new(
         io::ErrorKind::Unsupported,
-        "TUN requires Linux or macOS",
+        "TUN requires Linux, macOS or Windows",
     ))
 }
 

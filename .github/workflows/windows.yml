@@ -32,14 +32,11 @@ jobs:
           if ((Get-FileHash $zip).Hash -ne '07c256185d6ee3652e09fa55c0b673e2624b565e02c4b9091c79ca7d2f24ef51') { throw "Unexpected Wintun archive" }
           Expand-Archive $zip -DestinationPath $env:RUNNER_TEMP
       - name: Measure local native TCP SYNs
+        env:
+          IMP_EXPECT_SERVER: ${{ matrix.os }}
         shell: pwsh
         run: |
-          $artifacts = cargo test --locked -p imp-tcp --lib --no-default-features --no-run --message-format=json-render-diagnostics
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          $exe = @($artifacts | ConvertFrom-Json | Where-Object { $_.executable -and $_.profile.test } | ForEach-Object executable)
-          if ($exe.Count -ne 1) { throw "Expected one library test executable" }
-          Copy-Item "$env:RUNNER_TEMP/wintun/bin/amd64/wintun.dll" (Split-Path $exe[0]) -Force
-          & $exe[0] --ignored --exact device::windows::tests::native_syn --nocapture
+          ./tests/windows/run-test.ps1 -TestName device::windows::tests::native_syn -CargoArgs '--lib','--no-default-features'
       - name: Build library, server and example
         run: cargo build --locked -p imp-tcp -p imp-proxy --lib --bins --examples
       - name: Test Windows targets
@@ -49,6 +46,11 @@ jobs:
         shell: pwsh
         run: |
           New-NetFirewallRule -DisplayName "imp-tcp local test" -Direction Inbound -Action Allow -Protocol TCP -LocalAddress 192.0.2.1 -RemoteAddress 192.0.2.2 | Out-Null
+      - name: Fetch a local response with the HTTP example
+        shell: pwsh
+        timeout-minutes: 2
+        run: |
+          ./tests/windows/run-test.ps1 -TestName tests::wintun_http -CargoArgs '--example','http_client'
       - name: Exercise the C ABI over Wintun
         shell: pwsh
         run: |
