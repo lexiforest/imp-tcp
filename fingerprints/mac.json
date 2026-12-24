@@ -1,0 +1,50 @@
+{
+  "captures": [
+    {
+      "os": "macOS 27.0",
+      "build": "26A428",
+      "interface": "utun",
+      "mtu": 1500,
+      "ip_version": 4,
+      "ip_total_length": 64,
+      "ip_ttl": 64,
+      "ip_dscp": 0,
+      "ip_df": true,
+      "tcp_window_size": 65535,
+      "tcp_mss": 1460,
+      "tcp_window_scaling": 6,
+      "tcp_options_ordered": "MNWNNTSEE",
+      "tcp_options": "M1460,N,W6,N,N,T,S,E,E,",
+      "tcp_timestamp_echo_reply": 0,
+      "samples": [
+        {"dst_port": 443, "attempt": 0, "ip_id": 0, "ip_ecn": 0, "tcp_flags": 194, "tcp_timestamp": 3995936557},
+        {"dst_port": 443, "attempt": 1, "ip_id": 0, "ip_ecn": 0, "tcp_flags": 2, "tcp_timestamp": 3995937558},
+        {"dst_port": 80, "attempt": 0, "ip_id": 0, "ip_ecn": 0, "tcp_flags": 194, "tcp_timestamp": 4186218756},
+        {"dst_port": 443, "attempt": 0, "ip_id": 0, "ip_ecn": 0, "tcp_flags": 194, "tcp_timestamp": 4272566261}
+      ]
+    },
+    {
+      "os": "macOS 27.0",
+      "build": "26A428",
+      "interface": "utun",
+      "mtu": 1280,
+      "ip_version": 4,
+      "ip_total_length": 64,
+      "ip_ttl": 64,
+      "ip_dscp": 0,
+      "ip_df": true,
+      "tcp_window_size": 65535,
+      "tcp_mss": 1240,
+      "tcp_window_scaling": 6,
+      "tcp_options_ordered": "MNWNNTSEE",
+      "tcp_options": "M1240,N,W6,N,N,T,S,E,E,",
+      "tcp_timestamp_echo_reply": 0,
+      "samples": [
+        {"dst_port": 443, "attempt": 0, "ip_id": 0, "ip_ecn": 0, "tcp_flags": 194, "tcp_timestamp": 437024628},
+        {"dst_port": 443, "attempt": 1, "ip_id": 0, "ip_ecn": 0, "tcp_flags": 2, "tcp_timestamp": 437025629},
+        {"dst_port": 80, "attempt": 0, "ip_id": 0, "ip_ecn": 0, "tcp_flags": 194, "tcp_timestamp": 3137032537},
+        {"dst_port": 443, "attempt": 0, "ip_id": 0, "ip_ecn": 0, "tcp_flags": 194, "tcp_timestamp": 556345691}
+      ]
+    }
+  ]
+}

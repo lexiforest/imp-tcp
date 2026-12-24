@@ -1,0 +1,25 @@
+{
+  "captures": [
+    {
+      "os": "Debian 12",
+      "build": "Linux 6.1.0-56-amd64",
+      "interface": "eth0",
+      "mtu": 1500,
+      "ip_version": 4,
+      "ip_total_length": 60,
+      "ip_ttl": 64,
+      "ip_dscp": 0,
+      "ip_df": true,
+      "tcp_window_size": 64240,
+      "tcp_mss": 1460,
+      "tcp_window_scaling": 7,
+      "tcp_options_ordered": "MSTNW",
+      "tcp_options": "M1460,S,T,N,W7,",
+      "tcp_timestamp_echo_reply": 0,
+      "samples": [
+        {"dst_port": 443, "attempt": 0, "ip_id": 33882, "ip_ecn": 0, "tcp_flags": 2, "tcp_timestamp": 1208660135},
+        {"dst_port": 443, "attempt": 0, "ip_id": 8612, "ip_ecn": 0, "tcp_flags": 2, "tcp_timestamp": 2723561847}
+      ]
+    }
+  ]
+}

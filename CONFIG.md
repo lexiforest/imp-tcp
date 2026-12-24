@@ -10,6 +10,20 @@ backoff remains pending and IPv4 options are excluded. The effort column records
 estimate for settings added in this round or still pending. Only rows with
 a field name accept configuration.
 
+## Native SYN captures
+
+| Capture | Source | MTUs | SYN packets including retries |
+| --- | --- | --- | ---: |
+| [mac.json](fingerprints/mac.json) | macOS 27.0 on utun | 1500, 1280 | 8 |
+| [linux.json](fingerprints/linux.json) | Native curl on Debian 12, captured at eth0 | 1500 | 2 |
+| [win.json](fingerprints/win.json) | Windows Server 2022 and 2025 on Wintun | 1500, 1280 | 20 |
+
+Each entry in `captures` groups the shared IPv4 and TCP fields for one
+build and MTU. Within `samples`, each `attempt` of 0 starts a new connection.
+Higher numbers record its retries. Flags are decimal and a null timestamp
+means the option was absent. TTL is measured at the sending interface.
+The JSON records observations. Use the proxy examples for configuration.
+
 ## Measured macOS preset
 
 The HTTP client uses `Options::macos()` on macOS. The

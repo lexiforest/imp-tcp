@@ -1,0 +1,100 @@
+{
+  "captures": [
+    {
+      "os": "Microsoft Windows Server 2022 Datacenter",
+      "build": "10.0.20348",
+      "interface": "Wintun",
+      "mtu": 1500,
+      "ip_version": 4,
+      "ip_total_length": 52,
+      "ip_ttl": 128,
+      "ip_dscp": 0,
+      "ip_df": true,
+      "tcp_window_size": 64240,
+      "tcp_mss": 1460,
+      "tcp_window_scaling": 8,
+      "tcp_options_ordered": "MNWNNS",
+      "tcp_options": "M1460,N,W8,N,N,S,",
+      "tcp_timestamp_echo_reply": null,
+      "samples": [
+        {"dst_port": 443, "attempt": 0, "ip_id": 62845, "ip_ecn": 2, "tcp_flags": 194, "tcp_timestamp": null},
+        {"dst_port": 443, "attempt": 1, "ip_id": 62846, "ip_ecn": 2, "tcp_flags": 194, "tcp_timestamp": null},
+        {"dst_port": 443, "attempt": 2, "ip_id": 62847, "ip_ecn": 0, "tcp_flags": 2, "tcp_timestamp": null},
+        {"dst_port": 80, "attempt": 0, "ip_id": 62848, "ip_ecn": 2, "tcp_flags": 194, "tcp_timestamp": null},
+        {"dst_port": 443, "attempt": 0, "ip_id": 62849, "ip_ecn": 2, "tcp_flags": 194, "tcp_timestamp": null}
+      ]
+    },
+    {
+      "os": "Microsoft Windows Server 2022 Datacenter",
+      "build": "10.0.20348",
+      "interface": "Wintun",
+      "mtu": 1280,
+      "ip_version": 4,
+      "ip_total_length": 52,
+      "ip_ttl": 128,
+      "ip_dscp": 0,
+      "ip_df": true,
+      "tcp_window_size": 64480,
+      "tcp_mss": 1240,
+      "tcp_window_scaling": 8,
+      "tcp_options_ordered": "MNWNNS",
+      "tcp_options": "M1240,N,W8,N,N,S,",
+      "tcp_timestamp_echo_reply": null,
+      "samples": [
+        {"dst_port": 443, "attempt": 0, "ip_id": 36316, "ip_ecn": 2, "tcp_flags": 194, "tcp_timestamp": null},
+        {"dst_port": 443, "attempt": 1, "ip_id": 36317, "ip_ecn": 2, "tcp_flags": 194, "tcp_timestamp": null},
+        {"dst_port": 443, "attempt": 2, "ip_id": 36318, "ip_ecn": 0, "tcp_flags": 2, "tcp_timestamp": null},
+        {"dst_port": 80, "attempt": 0, "ip_id": 36319, "ip_ecn": 2, "tcp_flags": 194, "tcp_timestamp": null},
+        {"dst_port": 443, "attempt": 0, "ip_id": 36320, "ip_ecn": 2, "tcp_flags": 194, "tcp_timestamp": null}
+      ]
+    },
+    {
+      "os": "Microsoft Windows Server 2025 Datacenter",
+      "build": "10.0.26100",
+      "interface": "Wintun",
+      "mtu": 1500,
+      "ip_version": 4,
+      "ip_total_length": 52,
+      "ip_ttl": 128,
+      "ip_dscp": 0,
+      "ip_df": true,
+      "tcp_window_size": 65535,
+      "tcp_mss": 1460,
+      "tcp_window_scaling": 8,
+      "tcp_options_ordered": "MNWNNS",
+      "tcp_options": "M1460,N,W8,N,N,S,",
+      "tcp_timestamp_echo_reply": null,
+      "samples": [
+        {"dst_port": 443, "attempt": 0, "ip_id": 51613, "ip_ecn": 2, "tcp_flags": 194, "tcp_timestamp": null},
+        {"dst_port": 443, "attempt": 1, "ip_id": 51614, "ip_ecn": 2, "tcp_flags": 194, "tcp_timestamp": null},
+        {"dst_port": 443, "attempt": 2, "ip_id": 51615, "ip_ecn": 0, "tcp_flags": 2, "tcp_timestamp": null},
+        {"dst_port": 80, "attempt": 0, "ip_id": 51616, "ip_ecn": 2, "tcp_flags": 194, "tcp_timestamp": null},
+        {"dst_port": 443, "attempt": 0, "ip_id": 51617, "ip_ecn": 2, "tcp_flags": 194, "tcp_timestamp": null}
+      ]
+    },
+    {
+      "os": "Microsoft Windows Server 2025 Datacenter",
+      "build": "10.0.26100",
+      "interface": "Wintun",
+      "mtu": 1280,
+      "ip_version": 4,
+      "ip_total_length": 52,
+      "ip_ttl": 128,
+      "ip_dscp": 0,
+      "ip_df": true,
+      "tcp_window_size": 65535,
+      "tcp_mss": 1240,
+      "tcp_window_scaling": 8,
+      "tcp_options_ordered": "MNWNNS",
+      "tcp_options": "M1240,N,W8,N,N,S,",
+      "tcp_timestamp_echo_reply": null,
+      "samples": [
+        {"dst_port": 443, "attempt": 0, "ip_id": 10118, "ip_ecn": 2, "tcp_flags": 194, "tcp_timestamp": null},
+        {"dst_port": 443, "attempt": 1, "ip_id": 10119, "ip_ecn": 2, "tcp_flags": 194, "tcp_timestamp": null},
+        {"dst_port": 443, "attempt": 2, "ip_id": 10120, "ip_ecn": 0, "tcp_flags": 2, "tcp_timestamp": null},
+        {"dst_port": 80, "attempt": 0, "ip_id": 10121, "ip_ecn": 2, "tcp_flags": 194, "tcp_timestamp": null},
+        {"dst_port": 443, "attempt": 0, "ip_id": 10122, "ip_ecn": 2, "tcp_flags": 194, "tcp_timestamp": null}
+      ]
+    }
+  ]
+}
