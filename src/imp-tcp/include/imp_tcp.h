@@ -76,7 +76,7 @@ typedef struct ImpProfile {
    */
   uint8_t option_order[4];
   /**
-   * 0 = zero, 1 = NOP, 2 = aligned.
+   * 0 = zero, 1 = NOP, 2 = aligned, 3 = aligned_sack.
    */
   uint8_t option_padding;
   /**
@@ -152,6 +152,22 @@ int imp_connect_macos(const struct ImpStack *stack,
                       uint32_t address,
                       uint16_t port,
                       struct ImpStream **out);
+
+/**
+ * Same as imp_connect with the measured Windows Server 2022 IPv4 handshake preset.
+ */
+int imp_connect_windows_2022(const struct ImpStack *stack,
+                             uint32_t address,
+                             uint16_t port,
+                             struct ImpStream **out);
+
+/**
+ * Same as imp_connect with the measured Windows Server 2025 IPv4 handshake preset.
+ */
+int imp_connect_windows_2025(const struct ImpStack *stack,
+                             uint32_t address,
+                             uint16_t port,
+                             struct ImpStream **out);
 
 /**
  * Return the local TCP port in host byte order.

@@ -44,3 +44,24 @@ jobs:
         run: cargo build --locked -p imp-tcp -p imp-proxy --lib --bins --examples
       - name: Test Windows targets
         run: cargo test --locked -p imp-tcp -p imp-proxy --all-targets
+      - name: Allow the virtual peer to reach test listeners only
+        id: firewall
+        shell: pwsh
+        run: |
+          New-NetFirewallRule -DisplayName "imp-tcp local test" -Direction Inbound -Action Allow -Protocol TCP -LocalAddress 192.0.2.1 -RemoteAddress 192.0.2.2 | Out-Null
+      - name: Exercise the C ABI over Wintun
+        shell: pwsh
+        run: |
+          cmake -S tests/windows -B target/windows-tests -A x64
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build target/windows-tests --config Release
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Copy-Item "$env:RUNNER_TEMP/wintun/bin/amd64/wintun.dll" target/windows-tests/Release/ -Force
+          ctest --test-dir target/windows-tests -C Release --output-on-failure
+      - name: Exercise SOCKS5 and Tokio over Wintun
+        if: steps.firewall.outcome == 'success' && !cancelled()
+        timeout-minutes: 2
+        shell: pwsh
+        run: |
+          Copy-Item "$env:RUNNER_TEMP/wintun/bin/amd64/wintun.dll" target/debug/ -Force
+          python tests/windows/proxy.py

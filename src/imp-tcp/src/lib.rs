@@ -1,4 +1,4 @@
-//! Outbound IPv4 TCP over Linux TUN or macOS utun. One worker owns packet I/O
+//! Outbound IPv4 TCP over Linux TUN, macOS utun or Windows Wintun. One worker owns packet I/O
 //! per stack. Streams access the TCP buffers directly, without a relay process.
 mod device;
 mod ffi;
@@ -55,6 +55,9 @@ pub enum OptionPadding {
     Nop,
     /// Prefix window scale with one NOP and timestamps with two.
     Aligned,
+    /// Aligned, with two more NOPs before SACK-permitted.
+    #[cfg_attr(feature = "serde", serde(rename = "aligned_sack"))]
+    AlignedSack,
 }
 
 fn timestamp<const MS: u128>() -> u32 {
@@ -104,6 +107,12 @@ pub struct Options {
     pub timestamps: bool,
     pub randomize_timestamp: bool,
     pub ecn: bool,
+    /// Retransmissions that keep the ECN offer before falling back.
+    pub ecn_syn_retries: u8,
+    /// Mark ECN-capable SYNs with IPv4 ECT(0).
+    pub syn_ect: bool,
+    /// Round the initial window down to a whole number of advertised segments.
+    pub whole_mss_window: bool,
     /// Maximum advertised MSS in bytes. The interface MTU still applies.
     pub mss_cap: Option<NonZeroU16>,
     /// Cap the unscaled SYN receive window only, in bytes.
@@ -137,6 +146,9 @@ impl Default for Options {
             timestamps: true,
             randomize_timestamp: false,
             ecn: false,
+            ecn_syn_retries: 0,
+            syn_ect: false,
+            whole_mss_window: false,
             mss_cap: None,
             initial_window_cap: None,
             sack: true,
@@ -159,6 +171,29 @@ impl Options {
         }
     }
 
+    /// Windows Server 2025 build 26100 on Wintun, with system ECN enabled.
+    pub fn windows_2025() -> Self {
+        Self {
+            hop_limit: 128,
+            ip_id: IpId::Sequential,
+            window_scale: Some(8),
+            option_padding: OptionPadding::AlignedSack,
+            timestamps: false,
+            ecn: true,
+            ecn_syn_retries: 1,
+            syn_ect: true,
+            ..Self::default()
+        }
+    }
+
+    /// Windows Server 2022 build 20348 on Wintun, with system ECN enabled.
+    pub fn windows_2022() -> Self {
+        Self {
+            whole_mss_window: true,
+            ..Self::windows_2025()
+        }
+    }
+
     fn tx_policy(&self) -> Option<TcpTxPolicy> {
         TcpTxPolicy::new(
             self.dscp,
@@ -169,12 +204,16 @@ impl Options {
         )
         .map(|policy| match self.option_padding {
             OptionPadding::Aligned => policy.with_alignment(),
+            OptionPadding::AlignedSack => policy.with_sack_alignment(),
             _ => policy,
         })
     }
 
     pub fn validate(&self) -> io::Result<()> {
         let invalid = |msg| io::Error::new(io::ErrorKind::InvalidInput, msg);
+        if !self.ecn && (self.syn_ect || self.ecn_syn_retries != 0) {
+            return Err(invalid("syn_ect and ecn_syn_retries require ecn"));
+        }
         if self.dscp > 63 {
             return Err(invalid("dscp must be 0..=63"));
         }
@@ -241,6 +280,9 @@ impl Options {
                 window_scaling: self.window_scaling,
                 randomize_timestamp: self.randomize_timestamp && self.timestamps,
                 ecn: self.ecn,
+                ecn_syn_retries: self.ecn_syn_retries,
+                syn_ect: self.syn_ect,
+                whole_mss_window: self.whole_mss_window,
             },
         );
         socket.set_congestion_control(match self.congestion {
@@ -266,8 +308,8 @@ impl Options {
 pub struct Stack(Arc<Worker>);
 
 impl Stack {
-    /// Attach to Linux IFF_TUN | IFF_NO_PI or create a new macOS utun.
-    /// On macOS the default host endpoint is 192.0.2.1.
+    /// Attach to Linux IFF_TUN | IFF_NO_PI or create a new macOS utun or Windows Wintun.
+    /// On macOS and Windows the default host endpoint is 192.0.2.1.
     pub fn open(tun: &str, source: Ipv4Addr, mtu: u16, limit: usize) -> io::Result<Self> {
         Self::open_with_host(tun, source, mtu, limit, None)
     }
@@ -286,7 +328,7 @@ impl Stack {
         device::validate(tun, source, host)
     }
 
-    /// Override the macOS host endpoint. On Linux configure the TUN externally
+    /// Override the macOS or Windows host endpoint. On Linux configure the TUN externally
     /// and pass None. In both cases source belongs to the userspace stack.
     pub fn open_with_host(
         tun: &str,

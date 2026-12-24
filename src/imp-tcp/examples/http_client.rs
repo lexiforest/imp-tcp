@@ -22,7 +22,9 @@ const USER_AGENT: &str = concat!(
 );
 #[cfg(target_os = "linux")]
 const USER_AGENT: &str = concat!("imp-tcp/", env!("CARGO_PKG_VERSION"), " (Linux)");
-#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+#[cfg(windows)]
+const USER_AGENT: &str = concat!("imp-tcp/", env!("CARGO_PKG_VERSION"), " (Windows)");
+#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
 const USER_AGENT: &str = concat!("imp-tcp/", env!("CARGO_PKG_VERSION"));
 
 struct Target {
@@ -126,10 +128,17 @@ async fn main() -> Result<()> {
     let target = parse_url(&url)?;
     let options = match env::var("IMP_TCP_PROFILE").as_deref() {
         Ok("macos") => Options::macos(),
+        Ok("windows-2022") => Options::windows_2022(),
+        Ok("windows-2025") => Options::windows_2025(),
         Ok("default") => Options::default(),
         Err(env::VarError::NotPresent) if cfg!(target_os = "macos") => Options::macos(),
+        Err(env::VarError::NotPresent) if cfg!(windows) => Options::windows_2025(),
         Err(env::VarError::NotPresent) => Options::default(),
-        _ => return Err("IMP_TCP_PROFILE must be macos or default".into()),
+        _ => {
+            return Err(
+                "IMP_TCP_PROFILE must be macos, windows-2022, windows-2025 or default".into(),
+            );
+        }
     };
     // DNS uses the host resolver. Both protocols use the same TUN stack.
     let remote = (target.host.as_str(), target.port)

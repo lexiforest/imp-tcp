@@ -1,4 +1,4 @@
-//! C callers get an opaque stream and a pollable readiness notification FD.
+//! C callers get an opaque stream and a pollable readiness notification handle.
 //! All pointer validity and ownership requirements are in the generated header.
 use crate::{Congestion, IpId, OptionPadding, Options, Stack, Stream};
 use std::ffi::{CStr, c_char, c_int};
@@ -114,7 +114,7 @@ pub struct ImpProfile {
     pub timestamp_tick_ms: u16,
     /// Permutation of TCP option kinds 2, 3, 4, 8.
     pub option_order: [u8; 4],
-    /// 0 = zero, 1 = NOP, 2 = aligned.
+    /// 0 = zero, 1 = NOP, 2 = aligned, 3 = aligned_sack.
     pub option_padding: u8,
     /// 0 = controller default.
     pub initial_cwnd_segments: u8,
@@ -193,9 +193,13 @@ impl TryFrom<ImpProfile> for Options {
                 0 => OptionPadding::Zero,
                 1 => OptionPadding::Nop,
                 2 => OptionPadding::Aligned,
+                3 => OptionPadding::AlignedSack,
                 _ => return Err(io::ErrorKind::InvalidInput.into()),
             },
             ecn: false,
+            ecn_syn_retries: 0,
+            syn_ect: false,
+            whole_mss_window: false,
             randomize_timestamp: false,
             initial_cwnd_segments: (p.initial_cwnd_segments != 0)
                 .then_some(p.initial_cwnd_segments),
@@ -346,6 +350,28 @@ pub unsafe extern "C" fn imp_connect_macos(
     out: *mut *mut ImpStream,
 ) -> c_int {
     unsafe { connect_options(stack, address, port, Ok(Options::macos()), out) }
+}
+
+/// Same as imp_connect with the measured Windows Server 2022 IPv4 handshake preset.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn imp_connect_windows_2022(
+    stack: *const ImpStack,
+    address: u32,
+    port: u16,
+    out: *mut *mut ImpStream,
+) -> c_int {
+    unsafe { connect_options(stack, address, port, Ok(Options::windows_2022()), out) }
+}
+
+/// Same as imp_connect with the measured Windows Server 2025 IPv4 handshake preset.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn imp_connect_windows_2025(
+    stack: *const ImpStack,
+    address: u32,
+    port: u16,
+    out: *mut *mut ImpStream,
+) -> c_int {
+    unsafe { connect_options(stack, address, port, Ok(Options::windows_2025()), out) }
 }
 
 unsafe fn connect_options(

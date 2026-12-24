@@ -20,7 +20,7 @@ type Error = Box<dyn std::error::Error + Send + Sync>;
 #[derive(Parser)]
 #[command(
     version,
-    about = "SOCKS5 CONNECT server over imp-tcp (Linux TUN or macOS utun, IPv4)"
+    about = "SOCKS5 CONNECT server over imp-tcp (Linux TUN, macOS utun or Windows Wintun, IPv4)"
 )]
 struct Args {
     /// JSON configuration file.

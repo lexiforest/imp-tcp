@@ -468,6 +468,12 @@ pub struct HandshakeOptions {
     pub tx_policy: crate::wire::TcpTxPolicy,
     /// Offer classic ECN on the first IPv4 SYN.
     pub ecn: bool,
+    /// Number of SYN retransmissions that retain the ECN offer.
+    pub ecn_syn_retries: u8,
+    /// Set IPv4 ECT(0) on active SYNs that offer ECN.
+    pub syn_ect: bool,
+    /// Advertise whole MSS units when at least one fits in the SYN window.
+    pub whole_mss_window: bool,
     /// Choose a fresh clock offset for each active open.
     pub randomize_timestamp: bool,
     /// Override the automatic local shift when the peer supports scaling.
@@ -490,6 +496,9 @@ impl Default for HandshakeOptions {
         Self {
             tx_policy: crate::wire::TcpTxPolicy::DEFAULT,
             ecn: false,
+            ecn_syn_retries: 0,
+            syn_ect: false,
+            whole_mss_window: false,
             randomize_timestamp: false,
             window_scale: None,
             initial_cwnd_segments: None,
@@ -1602,7 +1611,7 @@ impl<'a> Socket<'a> {
 
     fn offers_ecn(&self, ip: &IpRepr) -> bool {
         self.handshake.ecn
-            && self.retries == 0
+            && self.retries <= self.handshake.ecn_syn_retries
             && match ip {
                 #[cfg(feature = "proto-ipv4")]
                 IpRepr::Ipv4(_) => true,
@@ -2813,6 +2822,9 @@ impl<'a> Socket<'a> {
                     repr.ack_number = None;
                     repr.ece = self.offers_ecn(&ip_repr);
                     repr.cwr = repr.ece;
+                    if repr.ece && self.handshake.syn_ect {
+                        repr.ip_ecn = 2;
+                    }
                     repr.window_scale = self
                         .handshake
                         .window_scaling
@@ -2991,7 +3003,11 @@ impl<'a> Socket<'a> {
             // Fill the MSS option. See RFC 6691 for an explanation of this calculation.
             let max_segment_size = cx.ip_mtu() - ip_repr.header_len() - TCP_HEADER_LEN;
             let cap = self.handshake.mss_cap.map_or(u16::MAX, NonZeroU16::get);
-            repr.max_seg_size = Some(max_segment_size.min(usize::from(cap)) as u16);
+            let mss = max_segment_size.min(usize::from(cap)) as u16;
+            repr.max_seg_size = Some(mss);
+            if self.handshake.whole_mss_window && mss != 0 && repr.window_len >= mss {
+                repr.window_len -= repr.window_len % mss;
+            }
         }
 
         if self.ecn.negotiated && !matches!(repr.control, TcpControl::Syn | TcpControl::Rst) {

@@ -861,6 +861,7 @@ pub struct TcpTxPolicy {
     order: [u8; 4],
     nop_padding: bool,
     aligned: bool,
+    align_sack: bool,
 }
 
 impl TcpTxPolicy {
@@ -871,12 +872,19 @@ impl TcpTxPolicy {
         order: [2, 3, 4, 8],
         nop_padding: false,
         aligned: false,
+        align_sack: false,
     };
 
     /// Prefix window scale and timestamp options with NOPs for word alignment.
     pub fn with_alignment(mut self) -> Self {
         self.aligned = true;
         self
+    }
+
+    /// Also align the two-byte SACK-permitted option on handshake packets.
+    pub fn with_sack_alignment(mut self) -> Self {
+        self.align_sack = true;
+        self.with_alignment()
     }
 
     /// Order uses the option kind numbers for MSS, scale, SACK and timestamps.
@@ -899,6 +907,7 @@ impl TcpTxPolicy {
             order,
             nop_padding,
             aligned: false,
+            align_sack: false,
         })
     }
 }
@@ -1055,6 +1064,7 @@ impl<'a> Repr<'a> {
     fn option_prefix_len(&self, kind: u8) -> usize {
         match (self.tx_policy.aligned, kind) {
             (true, 3) => 1,
+            (true, 4) if self.sack_permitted && self.tx_policy.align_sack => 2,
             (true, 8) => 2,
             _ => 0,
         }
@@ -1073,7 +1083,7 @@ impl<'a> Repr<'a> {
             length += 3 + self.option_prefix_len(3)
         }
         if self.sack_permitted {
-            length += 2;
+            length += 2 + self.option_prefix_len(4);
         }
         if self.timestamp.is_some() {
             length += 10 + self.option_prefix_len(8);

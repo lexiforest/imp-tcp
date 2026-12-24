@@ -3,13 +3,13 @@
 use smoltcp::phy::{self, Device, DeviceCapabilities, Medium};
 use smoltcp::time::Instant;
 #[cfg(unix)]
-use std::fs::File;
+use std::fs::File as PacketIo;
 #[cfg(windows)]
 mod windows;
 use std::io::{self, Read, Write};
 use std::net::Ipv4Addr;
 #[cfg(windows)]
-use windows::Session as File;
+use windows::Session as PacketIo;
 #[cfg(windows)]
 pub use windows::open;
 
@@ -31,7 +31,7 @@ pub fn validate(name: &str, source: Ipv4Addr, host: Option<Ipv4Addr>) -> io::Res
         if host.is_some() {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
-                "tun_host only applies to macOS utun",
+                "tun_host only applies to macOS utun or Windows Wintun",
             ));
         }
     }
@@ -46,7 +46,7 @@ pub fn open(name: &str, _: Ipv4Addr, _: Option<Ipv4Addr>, mtu: u16) -> io::Resul
     use std::os::fd::AsRawFd;
     use std::os::unix::fs::OpenOptionsExt;
 
-    let tun = File::options()
+    let tun = PacketIo::options()
         .read(true)
         .write(true)
         .custom_flags(libc::O_NONBLOCK)
@@ -73,7 +73,7 @@ pub fn open(_: &str, _: Ipv4Addr, _: Option<Ipv4Addr>, _: u16) -> io::Result<(Li
 }
 
 pub struct Link {
-    pub file: File,
+    pub file: PacketIo,
     mtu: usize,
     prefix: &'static [u8],
     input: Vec<u8>,
@@ -83,7 +83,7 @@ pub struct Link {
 }
 
 impl Link {
-    pub fn new(file: File, mtu: usize, prefix: &'static [u8]) -> Self {
+    pub fn new(file: PacketIo, mtu: usize, prefix: &'static [u8]) -> Self {
         Self {
             file,
             mtu,
@@ -110,7 +110,7 @@ impl Link {
     }
 }
 
-fn write_packet(file: &mut File, buf: &mut Vec<u8>) -> io::Result<()> {
+fn write_packet(file: &mut PacketIo, buf: &mut Vec<u8>) -> io::Result<()> {
     loop {
         match file.write(buf) {
             Ok(n) if n == buf.len() => {
@@ -127,7 +127,7 @@ fn write_packet(file: &mut File, buf: &mut Vec<u8>) -> io::Result<()> {
 
 pub struct Rx<'a>(&'a [u8]);
 pub struct Tx<'a> {
-    file: &'a mut File,
+    file: &'a mut PacketIo,
     output: &'a mut Vec<u8>,
     error: &'a mut Option<io::Error>,
     prefix: &'static [u8],
