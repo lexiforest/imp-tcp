@@ -15,8 +15,8 @@ import time
 import tomllib
 
 
-with open("src/imp-tcp/Cargo.toml", "rb") as manifest:
-    CLIENT_VERSION = tomllib.load(manifest)["package"]["version"]
+with open("Cargo.toml", "rb") as manifest:
+    CLIENT_VERSION = tomllib.load(manifest)["workspace"]["package"]["version"]
 
 
 class Http(socketserver.BaseRequestHandler):

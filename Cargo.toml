@@ -1,4 +1,9 @@
 [workspace]
-members = ["src/imp-tcp", "src/imp-proxy"]
-exclude = ["vendor/smoltcp"]
+members = ["src/imp-tcp", "src/imp-proxy", "vendor/smoltcp"]
+default-members = ["src/imp-tcp", "src/imp-proxy"]
 resolver = "3"
+
+[workspace.package]
+version = "0.0.1"
+repository = "https://github.com/lexiforest/imp-tcp"
+license = "MIT"

@@ -27,6 +27,10 @@ mod wire {
     fn bench_emit_tcp(b: &mut test::Bencher) {
         static PAYLOAD_BYTES: [u8; 400] = [0x2a; 400];
         let repr = TcpRepr {
+            ece: false,
+            cwr: false,
+            ip_ecn: 0,
+            tx_policy: smoltcp::wire::TcpTxPolicy::DEFAULT,
             src_port: 48896,
             dst_port: 80,
             control: TcpControl::Syn,

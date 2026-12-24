@@ -988,8 +988,10 @@ impl Repr {
             frame.set_dst_addr(dst_addr);
         }
 
-        if !self.pan_id_compression && self.src_pan_id.is_some() {
-            frame.set_src_pan_id(self.src_pan_id.unwrap());
+        if !self.pan_id_compression
+            && let Some(id) = self.src_pan_id
+        {
+            frame.set_src_pan_id(id);
         }
 
         if let Some(src_addr) = self.src_addr {

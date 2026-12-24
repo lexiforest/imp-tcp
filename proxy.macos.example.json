@@ -1,0 +1,20 @@
+{
+  "listen": "127.0.0.1:1080",
+  "tun": "utun",
+  "tun_host": "192.0.2.1",
+  "source": "192.0.2.2",
+  "mtu": 1500,
+  "max_connections": 128,
+  "profiles": {
+    "default": {
+      "window_scale": 6,
+      "option_order": [2, 3, 8, 4],
+      "option_padding": "aligned",
+      "randomize_timestamp": true,
+      "ecn": true
+    }
+  },
+  "users": {
+    "example": { "password_env": "IMP_PASSWORD", "profile": "default" }
+  }
+}

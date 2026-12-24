@@ -1,4 +1,8 @@
-# smoltcp
+# imp-smoltcp
+
+The workspace publishes the fork as `imp-smoltcp`, with the Rust library
+name `smoltcp` and the upstream 0BSD license. Its release version follows
+the workspace. The upstream version below identifies the source archive.
 
 The base is the [smoltcp 0.14.0 release archive](https://static.crates.io/crates/smoltcp/smoltcp-0.14.0.crate).
 The SHA-256 of the unmodified archive is
@@ -34,8 +38,12 @@ Upstream records commit `cbfe05f835cfc75bf781addc1c0eb2e1a0df1ea3` in
   initialize Reno and CUBIC with the requested first-flight budget.
   Run the vendored tests with both features enabled as shown in the
   [workspace checks](../README.md#development-checks).
-- The vendored `.gitignore` permits tracking the release's own Cargo.lock
-  for standalone tests. Workspace builds use the root lockfile.
+- The fork uses the workspace lockfile. The upstream manifest and archive
+  metadata stay in the checkout for reference. Cargo generates fresh
+  metadata for the published package.
+- The Linux TUN/TAP examples require `--features phy-tuntap_interface`.
+  The upstream benchmark requires nightly Rust and `--features nightly-bench`.
+  The workspace can build and test on stable Rust on both macOS and Linux.
 
 ## Updating
 
@@ -44,4 +52,4 @@ Verify the new release checksum against the crates.io index, extract
 the new source and reapply the local changes. Update the exact version
 in [imp-tcp](../src/imp-tcp/Cargo.toml), the workspace lockfile and this
 record. Run the [development checks and Linux test](../README.md)
-including the standalone smoltcp suite.
+including the fork's unit tests.

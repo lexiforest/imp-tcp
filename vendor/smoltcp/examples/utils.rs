@@ -12,9 +12,9 @@ use std::process;
 use std::str::{self, FromStr};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use smoltcp::phy::{Device, FaultInjector, Tracer};
 #[cfg(feature = "phy-tuntap_interface")]
-use smoltcp::phy::TunTapInterface;
-use smoltcp::phy::{Device, FaultInjector, Medium, Tracer};
+use smoltcp::phy::{Medium, TunTapInterface};
 use smoltcp::phy::{PcapMode, PcapWriter};
 use smoltcp::time::{Duration, Instant};
 

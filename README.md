@@ -11,11 +11,15 @@ BIND, UDP ASSOCIATE, HTTP/3 and IPv6 destinations are outside this TCP path.
 
 ## Workspace
 
-The root Cargo.toml defines two members. [src/imp-tcp](src/imp-tcp) contains
-the library, C header and CMake build. [src/imp-proxy](src/imp-proxy)
-contains the SOCKS5 binary. Both share Cargo.lock and the target directory.
-The library uses a [vendored copy of smoltcp](vendor/README.md). Its
-upstream tests run separately from the two workspace members.
+All three packages share the root `Cargo.lock` and target directory.
+The default members are `imp-tcp` and `imp-proxy`. Use `--workspace` to
+include the fork's own targets and tests.
+
+| Package | Purpose | License |
+| --- | --- | --- |
+| [imp-tcp](src/imp-tcp) | Rust library, C header and CMake build | [MIT](LICENSE) |
+| [imp-proxy](src/imp-proxy) | SOCKS5 server | [MIT](LICENSE) |
+| [imp-smoltcp](vendor/README.md) | Fork of smoltcp 0.14.0 with per-socket settings | [0BSD](vendor/smoltcp/LICENSE-0BSD.txt) |
 
 ## Build
 
@@ -111,7 +115,7 @@ the host endpoint with `Stack::open_with_host`.
 
 ## Minimal HTTP and HTTPS client
 
-[examples/http_client.rs](examples/http_client.rs) sends a single HTTP/1.1
+[examples/http_client.rs](src/imp-tcp/examples/http_client.rs) sends a single HTTP/1.1
 GET through `imptcp::Stack`. On macOS it uses the
 [measured macOS handshake](CONFIG.md#measured-macos-preset) automatically.
 On Linux it uses `Options::default()`. Set `IMP_TCP_PROFILE=macos` or
@@ -158,7 +162,7 @@ client. Start a local HTTP server in one terminal and run the example in
 another from the workspace root.
 
 ```sh
-python3 -m http.server 8080 --bind 192.0.2.1 --directory examples
+python3 -m http.server 8080 --bind 192.0.2.1 --directory src/imp-tcp/examples
 ```
 
 ```sh
@@ -300,7 +304,7 @@ cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
 cargo test --locked -p imp-tcp --example http_client
 cargo test -p imp-tcp --locked --no-default-features
-cargo test --manifest-path vendor/smoltcp/Cargo.toml --locked --lib --features socket-tcp-cubic,socket-tcp-reno --target-dir target/smoltcp-tests
+cargo test --locked -p imp-smoltcp --lib --features socket-tcp-cubic,socket-tcp-reno
 cargo install cbindgen --version 0.29.4 --locked --root target/tools
 target/tools/bin/cbindgen --config src/imp-tcp/cbindgen.toml --crate imp-tcp --output src/imp-tcp/include/imp_tcp.h --verify
 ```
@@ -308,3 +312,20 @@ target/tools/bin/cbindgen --config src/imp-tcp/cbindgen.toml --crate imp-tcp --o
 Remove `--verify` to regenerate the header after intentional ABI changes.
 The unit tests use local datagram pairs for packet inspection and require
 no privileged network configuration.
+
+## Publishing
+
+Set the shared release version in `[workspace.package]` in the root
+`Cargo.toml`. Update the `imp-smoltcp` requirement in `src/imp-tcp/Cargo.toml`
+and the `imp-tcp` requirement in `src/imp-proxy/Cargo.toml` to match.
+Run `cargo check --workspace` to refresh the lockfile, then run the
+development checks above and commit the release changes.
+
+```sh
+cargo package --workspace --locked --list
+cargo publish --workspace --locked --dry-run
+```
+
+After checking the package contents, authenticate with `cargo login` and
+run `cargo publish --workspace --locked` to upload the fork, library and
+server in dependency order.

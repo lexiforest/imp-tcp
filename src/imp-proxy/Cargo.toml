@@ -1,10 +1,17 @@
 [package]
 name = "imp-proxy"
-version = "0.1.0"
+version.workspace = true
 edition = "2024"
+rust-version = "1.94"
+description = "SOCKS5 CONNECT server using imp-tcp for outbound IPv4 connections"
+repository.workspace = true
+license.workspace = true
+readme = "README.md"
+keywords = ["socks5", "proxy", "tcp", "tun"]
+categories = ["network-programming", "command-line-utilities"]
 
 [dependencies]
-imp-tcp = { path = "../imp-tcp", features = ["serde"] }
+imp-tcp = { path = "../imp-tcp", version = "0.0.1", features = ["serde"] }
 fast-socks5 = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "time", "signal", "sync"] }
 clap = { version = "4", features = ["derive"] }
